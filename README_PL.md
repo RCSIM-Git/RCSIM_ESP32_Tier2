@@ -2,6 +2,8 @@
 
 > Język: **Polski** | [English](README.md)
 
+**Bezpośrednie Wi-Fi z MCS Lite lub GCS** — wybierz tryb Backpack Wi-Fi i wgraj wariant CRWF na ESP32-S3. [Instrukcja AP i STA](CRSF\ESP32V4_CRSF_MultiLink/README_PL.md#crwf). Poniższe porty 12345/12347 dotyczą starszego transportu UDP.
+
 | Katalog | Zawartość | Komunikacja z GCS |
 | --- | --- | --- |
 | [Legacy](Legacy/) | Szkice `ESP32`, `ESP32V2`, `ESP32V3+GPS+FPV` i ich dokumentacja połączeń | Profil **ESP32 (WiFi Lite Mode)**. Kanały jako tekst CSV przez UDP do ESP32 na 12345, telemetria JSON do PC na 12347. Zachować jako ścieżkę powrotu dla starszych instalacji. |

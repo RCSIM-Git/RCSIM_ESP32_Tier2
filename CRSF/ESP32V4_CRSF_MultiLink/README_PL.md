@@ -1,5 +1,26 @@
 # RCSIM - ESP32 Tier 2 Pro (CRSF Multi-Link Hub & Dual-Link Hybrid)
 
+## CRWF
+
+Eksperymentalny wariant dla pojazdu z gazem neutralnym 1500 µs i PCA9685. ESP32-S3 zastępuje tor ELRS. W tym trybie UART RF i UDP 12345 są wyłączone. Wymaga testów na stanowisku.
+
+1. Obok pliku .ino utwórz ignorowany przez Git plik WiFiLocal.h. Wstaw poniższe definicje i ustaw własne hasło (8–63 znaki).
+2. Skompiluj szkic dla ESP32S3 Dev Module (Arduino-ESP32 3.3.12, TinyGPSPlus 1.0.3, Adafruit PWM Servo Driver i BusIO). Wgraj przez USB z odłączonym napędem.
+3. Połącz telefon lub PC z siecią RCSIM-Tier2. W MCS Lite lub GCS wybierz Backpack Wi-Fi, adres 10.0.0.1, UDP 8888. W trybie STA dopisz obie zakomentowane definicje bez //, skompiluj ponownie i użyj adresu ESP32 przydzielonego przez router. Oba urządzenia muszą być w tej samej sieci. Usuń WiFiLocal.h z katalogu szkicu i skompiluj ponownie, aby wrócić do domyślnego trybu hybrydowego.
+
+```cpp
+#define RCSIM_CRWF 1
+#define RCSIM_WIFI_PASSWORD "YOUR_WIFI_PASSWORD"
+// #define RCSIM_CRWF_STA 1
+// #define RCSIM_WIFI_SSID "YOUR_WIFI_SSID"
+```
+
+**Test z odłączonym napędem** — przypisz CH1 do skrętu, CH2 do gazu i CH5 do dwupozycyjnego przełącznika. Włącz transmisję w aplikacji z CH5 ≤1300 µs i CH2 w zakresie 1460–1540 µs. Dopiero wtedy ustaw CH5 ≥1700 µs. CH5 jest zarezerwowany, jego wyjście PWM pozostaje neutralne. Wskaźnik ARMED w aplikacji dotyczy stacji. CRWF v1 nie potwierdza uzbrojenia pojazdu.
+
+Sprawdź PWM i telemetrię, rozbrojenie CH5, zwolnienie sesji i utratę Wi-Fi. Po 150 ms bez poprawnej ramki firmware wymusza 1500 µs na wszystkich wyjściach. Sprawdź, czy po powrocie z wysokim CH5 napęd pozostaje rozbrojony. Powtórz sekwencję niski–wysoki przy neutralnym gazie.
+
+CRWF v1 zwraca telemetrię baterii, GPS i orientacji w miarę dostępności do źródłowego IP i portu nadawcy. Token i numeracja ograniczają konflikty sesji, ale nie uwierzytelniają nadawcy. Używaj prywatnej sieci. Dalsze sekcje opisują bazowy V4.
+
 ## 📌 Opis Modułu
 
 Oprogramowanie układowe **Tier 2 Pro (V4)** dla mikrokontrolera **ESP32** to zaawansowany pokładowy hub sterowania, arbitrażu i telemetrii dla pojazdów RC / Roverów (np. ARRMA Mojave 4S).
