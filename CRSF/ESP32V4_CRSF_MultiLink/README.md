@@ -1,5 +1,26 @@
 # RCSIM - ESP32 Tier 2 Pro (CRSF Multi-Link Hub & Dual-Link Hybrid)
 
+## CRWF
+
+Experimental surface vehicle variant for a 1500 µs neutral ESC and PCA9685. The ESP32-S3 replaces the ELRS link. RF UART and UDP 12345 are disabled in this mode. Bench validation is required.
+
+1. Create a Git-ignored WiFiLocal.h next to the .ino. Use the definitions below and set your own password (8–63 characters).
+2. Compile for ESP32S3 Dev Module (Arduino-ESP32 3.3.12, TinyGPSPlus 1.0.3, Adafruit PWM Servo Driver and BusIO). Flash over USB with propulsion disconnected.
+3. Join RCSIM-Tier2 from the phone or PC. Select Backpack Wi-Fi in MCS Lite or GCS, address 10.0.0.1, UDP 8888. For STA, uncomment both optional lines, rebuild and use the ESP32 address assigned by the router on the same LAN. Move WiFiLocal.h out of the sketch and rebuild to restore the default hybrid mode.
+
+```cpp
+#define RCSIM_CRWF 1
+#define RCSIM_WIFI_PASSWORD "YOUR_WIFI_PASSWORD"
+// #define RCSIM_CRWF_STA 1
+// #define RCSIM_WIFI_SSID "YOUR_WIFI_SSID"
+```
+
+**Bench test with propulsion disconnected** — map CH1 steering, CH2 throttle and CH5 to a two-position switch. Start transmission in the app with CH5 ≤1300 µs and CH2 at 1460–1540 µs. Then switch CH5 to ≥1700 µs. CH5 is reserved and its PWM output stays neutral. ARMED in the app refers to the station. CRWF v1 does not acknowledge vehicle arming.
+
+Verify PWM and telemetry, CH5 disarm, session release and Wi-Fi loss. After 150 ms without valid control the firmware commands 1500 µs on all outputs. Verify that reconnecting with CH5 high stays disarmed. Repeat the low–high sequence at neutral throttle.
+
+CRWF v1 returns battery, GPS and attitude telemetry as available to the sender's source IP and port. Tokens and sequence checks limit session conflicts but do not authenticate senders. Use a private network. The following sections describe base V4.
+
 ## 📌 Overview
 
 The **Tier 2 Pro (V4)** firmware for the **ESP32** microcontroller serves as an advanced onboard vehicle controller, arbitration multiplexer, and telemetry hub for RC vehicles and rovers (such as the ARRMA Mojave 4S).

@@ -1,0 +1,5 @@
+WiFiLocal.h
+.env
+.env.*
+*.bin
+*.elf

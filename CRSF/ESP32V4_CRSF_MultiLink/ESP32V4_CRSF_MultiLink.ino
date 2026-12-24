@@ -34,7 +34,15 @@
 //#define MODE_SINGLE_UDP            3  // Pojedynczy link Wi-Fi UDP
 //#define MODE_SINGLE_MICROLINK_VPN  4  // Pojedynczy link Tailscale VPN
 
-#define ACTIVE_SYSTEM_MODE         MODE_DUAL_LINK_HYBRID
+#if __has_include("WiFiLocal.h")
+#include "WiFiLocal.h"
+#endif
+#define MODE_CRWF 5
+#if defined(RCSIM_CRWF) && RCSIM_CRWF
+#define ACTIVE_SYSTEM_MODE MODE_CRWF
+#else
+#define ACTIVE_SYSTEM_MODE MODE_DUAL_LINK_HYBRID
+#endif
 
 // =================================================================================
 // 2. KONFIGURACJA PINÓW I SPRZĘTU
@@ -122,6 +130,9 @@ SensorsManager sensors(GpsSerial, VBAT_ADC_PIN, VBAT_DIVIDER_RATIO);
   SerialTransport singleTransport(Serial, 115200);
   CRSFParser crsfParser;
 
+#elif (ACTIVE_SYSTEM_MODE == MODE_CRWF)
+  #include "CrwfReceiver.h"
+  CrwfReceiver singleTransport;
 #elif (ACTIVE_SYSTEM_MODE == MODE_SINGLE_UDP)
   UDPTransport singleTransport(UDP_LISTEN_PORT, GCS_TELEMETRY_PORT);
   CRSFParser crsfParser;
@@ -133,6 +144,9 @@ SensorsManager sensors(GpsSerial, VBAT_ADC_PIN, VBAT_DIVIDER_RATIO);
 
 // Kolejka danych sterowania przekazywana z Core 0 do Core 1
 struct RCChannelsMsg {
+#if ACTIVE_SYSTEM_MODE == MODE_CRWF
+  uint32_t received;
+#endif
   uint16_t pulseUs[16];
   bool isArmed;
   bool failsafe;
@@ -249,6 +263,22 @@ void commTask(void *pvParameters) {
     // -----------------------------------------------------------------------------
     // TRYBY POJEDYNCZE (ESP-NOW / Serial / UDP / VPN)
     // -----------------------------------------------------------------------------
+#if ACTIVE_SYSTEM_MODE == MODE_CRWF
+    // Bound each pass so malformed traffic cannot starve the watchdog.
+    const uint32_t now = millis();
+    if (singleTransport.poll(now) || !singleTransport.enabled()) {
+      RCChannelsMsg msg{};
+      msg.received = now;
+      msg.isArmed = singleTransport.enabled();
+      msg.failsafe = !msg.isArmed;
+      msg.activeSource = 2;
+      for (int ch=0; ch<16; ++ch) {
+        msg.pulseUs[ch] = msg.isArmed && ch!=CH_ARM_INDEX
+            ? CRSFParser::crsfToUs(singleTransport.rc.channels[ch]) : 1500;
+      }
+      xQueueOverwrite(rcQueue, &msg);
+    }
+#else
     while (singleTransport.available() > 0) {
       uint8_t b = singleTransport.read();
       uint8_t frameType = crsfParser.processByte(b);
@@ -274,6 +304,7 @@ void commTask(void *pvParameters) {
       }
       xQueueOverwrite(rcQueue, &msg);
     }
+#endif
 
     if (millis() - lastTelemFast >= 20) {
       lastTelemFast = millis();
@@ -291,6 +322,7 @@ void commTask(void *pvParameters) {
       uint8_t lenBat = CRSFParser::packBattery(outTelemetryBuf, bat);
       singleTransport.write(outTelemetryBuf, lenBat);
 
+#if ACTIVE_SYSTEM_MODE != MODE_CRWF
       CRSF_LinkStats_Data stats;
       memset(&stats, 0, sizeof(stats));
       stats.uplink_rssi_1 = (uint8_t)abs(singleTransport.getRSSI());
@@ -298,6 +330,7 @@ void commTask(void *pvParameters) {
       uint8_t lenStats = CRSFParser::packLinkStats(outTelemetryBuf, stats);
       singleTransport.write(outTelemetryBuf, lenStats);
 
+#endif
       CRSF_GPS_Data gpsData;
       if (sensors.getGPSCRSF(gpsData)) {
         uint8_t lenGps = CRSFParser::packGPS(outTelemetryBuf, gpsData);
@@ -348,7 +381,18 @@ void setup() {
   sensors.begin(GPS_BAUDRATE, GPS_RX_PIN, GPS_TX_PIN);
 
   // 5. Inicjalizacja Wi-Fi (nieblokująca!) dla trybów sieciowych / hotspotu 5G
-#if (ACTIVE_SYSTEM_MODE == MODE_DUAL_LINK_HYBRID || ACTIVE_SYSTEM_MODE == MODE_SINGLE_UDP || ACTIVE_SYSTEM_MODE == MODE_SINGLE_MICROLINK_VPN)
+#if ACTIVE_SYSTEM_MODE == MODE_CRWF && !defined(RCSIM_CRWF_STA)
+  static_assert(sizeof(RCSIM_WIFI_PASSWORD) >= 9 && sizeof(RCSIM_WIFI_PASSWORD) <= 64 &&
+                __builtin_strcmp(RCSIM_WIFI_PASSWORD, "YOUR_WIFI_PASSWORD") != 0,
+                "Set a private 8-63 character password in WiFiLocal.h");
+  IPAddress ap(10,0,0,1);
+  WiFi.mode(WIFI_AP);
+  if (!WiFi.softAPConfig(ap, ap, IPAddress(255,255,255,0)) ||
+      !WiFi.softAP("RCSIM-Tier2", WIFI_PASSWORD, 1, false, 1)) {
+    pcaManager.triggerFailsafe();
+    return;
+  }
+#elif (ACTIVE_SYSTEM_MODE == MODE_CRWF || ACTIVE_SYSTEM_MODE == MODE_DUAL_LINK_HYBRID || ACTIVE_SYSTEM_MODE == MODE_SINGLE_UDP || ACTIVE_SYSTEM_MODE == MODE_SINGLE_MICROLINK_VPN)
   Serial.printf("[Wi-Fi] Rozpoczynanie łączenia z hotspotem '%s'...\n", WIFI_SSID);
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
@@ -398,6 +442,13 @@ void loop() {
 
   RCChannelsMsg currentRC;
   if (xQueuePeek(rcQueue, &currentRC, 0) == pdTRUE) {
+#if ACTIVE_SYSTEM_MODE == MODE_CRWF
+    if (millis() - currentRC.received >= FAILSAFE_TIMEOUT_MS) {
+      pcaManager.triggerFailsafe();
+      delay(5);
+      return;
+    }
+#endif
     if (currentRC.failsafe || !currentRC.isArmed) {
       // Model w stanie DISARMED lub FAILSAFE:
       // Gaz (CH2) i Skręt (CH1) wymuszone na bezpieczną pozycję neutralną (1500 us)

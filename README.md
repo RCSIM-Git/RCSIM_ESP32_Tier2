@@ -2,6 +2,8 @@
 
 > Language: **English** | [Polski](README_PL.md)
 
+**Direct Wi-Fi from MCS Lite or GCS** — select Backpack Wi-Fi and flash the ESP32-S3 CRWF variant. [AP and STA setup](CRSF\ESP32V4_CRSF_MultiLink/README.md#crwf). Ports 12345/12347 below apply to the original UDP transport.
+
 Firmware and migration notes for the RCSIM ESP32 Tier 2 platform. This repository contains legacy Wi-Fi Lite firmware, CRSF over UDP firmware, a USB-to-ESP-NOW dongle, and a MAVLink implementation plan.
 
 ## Hardware and firmware
